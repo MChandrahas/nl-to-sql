@@ -85,3 +85,8 @@ def test_api_errors(client):
     response = client.post("/api/ask", json={"question": "Weather?"})
     assert (response.status_code, response.json()["detail"]) == (422, "No weather data.")
     assert client.post("/api/ask", json={"question": ""}).status_code == 422
+
+
+def test_rows_are_returned_even_if_wording_the_answer_fails():
+    result = agent.answer("How many customers?", scripted(sql("SELECT COUNT(*) FROM customers")))  # no second reply
+    assert result["rows"] == [[300]] and "summary could not be written" in result["answer"]

@@ -12,6 +12,7 @@ import argparse
 import itertools
 import json
 import math
+import os
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -108,7 +109,7 @@ def main() -> None:
     out.mkdir(exist_ok=True)
     name = re.sub(r"\W+", "-", getattr(model, "model", None) or getattr(model, "model_name", "model"))
     path = out / f"{datetime.now():%Y%m%d-%H%M%S}-{name}.json"
-    path.write_text(json.dumps({"passed": passed, "total": len(results), "results": results}, indent=2, default=str), encoding="utf-8")
+    path.write_text(json.dumps({"model": os.environ.get("MODEL"), "reasoning_effort": os.environ.get("REASONING_EFFORT"), "passed": passed, "total": len(results), "results": results}, indent=2, default=str), encoding="utf-8")
     print(f"Details: {path}")
     if any("error" in r for r in results):
         sys.exit(1)

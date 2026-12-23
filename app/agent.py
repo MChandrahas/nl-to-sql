@@ -1,5 +1,6 @@
 """Question -> SQL -> checked, read-only execution -> short answer."""
 import json
+import logging
 import os
 import re
 from functools import lru_cache
@@ -13,6 +14,7 @@ from app.database import connect, run_query, schema_text
 from app.sql_guard import UnsafeSQL, check
 
 MAX_ATTEMPTS = 3
+log = logging.getLogger("uvicorn.error")
 
 SQL_PROMPT = """You write PostgreSQL queries that answer questions about a sales database.
 
@@ -72,7 +74,11 @@ class CannotAnswer(Exception):
 
 @lru_cache
 def get_model() -> BaseChatModel:
-    return init_chat_model(os.environ.get("MODEL", "anthropic:claude-opus-5-6"), max_tokens=16000)
+    options = {}
+    if effort := os.environ.get("REASONING_EFFORT"):
+        options["reasoning_effort"] = effort
+    return init_chat_model(os.environ.get("MODEL", "anthropic:claude-opus-5-6"), max_tokens=16000,
+                           timeout=300, max_retries=1, **options)
 
 
 def _text(reply: AIMessage) -> str:
@@ -110,6 +116,13 @@ def answer(question: str, model: BaseChatModel) -> dict:
     result = generate_and_run(question, model)
     preview = json.dumps({"columns": result["columns"], "rows": result["rows"][:50],
                           "more_rows_not_shown": result["truncated"] or len(result["rows"]) > 50}, default=str)
-    reply = model.invoke([SystemMessage(ANSWER_PROMPT),
-                          HumanMessage(f"Question: {question}\n\nSQL:\n{result['sql']}\n\nResult:\n{preview}")])
-    return {"answer": _text(reply), **result}
+    # Small local models can think for minutes about this easy step, so it has its own setting.
+    effort = os.environ.get("ANSWER_REASONING_EFFORT")
+    writer = model.bind(reasoning_effort=effort) if effort else model
+    try:
+        text = _text(writer.invoke([SystemMessage(ANSWER_PROMPT),
+                                    HumanMessage(f"Question: {question}\n\nSQL:\n{result['sql']}\n\nResult:\n{preview}")]))
+    except Exception:  # the rows are already here, so show them without a sentence
+        log.exception("Could not word the answer")
+        text = "The query worked, but the summary could not be written. Here is the result."
+    return {"answer": text, **result}
