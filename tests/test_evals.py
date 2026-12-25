@@ -6,9 +6,10 @@ from app.sql_guard import check
 from evals.run import load_cases, matches
 
 
-def test_all_50_reference_queries_pass_the_guard_and_return_rows():
-    cases = load_cases()
-    assert len({c["question"] for c in cases}) == 50
+def test_all_reference_queries_pass_the_guard_and_return_rows():
+    cases = load_cases() + load_cases("holdout")
+    assert len(load_cases()) == 50
+    assert len({c["question"] for c in cases}) == 70
     with connect() as conn:
         for case in cases:
             assert run_query(conn, check(case["sql"]))["rows"], case["question"]

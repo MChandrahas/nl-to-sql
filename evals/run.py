@@ -2,6 +2,7 @@
 
     python -m evals.run            # all 50 questions; calls the model, so it costs money
     python -m evals.run --limit 5
+    python -m evals.run --holdout  # the 20 questions the prompt is never tuned on
     python -m evals.run --check    # only run the known-answer queries, no model
 
 A question passes when the model's rows match the known answer. Row order,
@@ -30,8 +31,8 @@ from app.database import connect, run_query
 HERE = Path(__file__).parent
 
 
-def load_cases() -> list[dict]:
-    parts = (HERE / "questions.sql").read_text(encoding="utf-8").split("-- Q: ")[1:]
+def load_cases(name: str = "questions") -> list[dict]:
+    parts = (HERE / f"{name}.sql").read_text(encoding="utf-8").split("-- Q: ")[1:]
     return [{"question": q.strip(), "sql": s.strip().rstrip(";")} for q, s in (p.split("\n", 1) for p in parts)]
 
 
@@ -78,17 +79,19 @@ def run_case(case: dict, model) -> dict:
     try:
         result = generate_and_run(case["question"], model)
     except Exception as e:
-        return {**case, "passed": False, "error": f"{type(e).__name__}: {e}"}
-    return {**case, "passed": matches(expected, result["rows"]), "retries": len(result["failures"]),
+        return {**case, "passed": False, "error": f"{type(e).__name__}: {e}", "failures": getattr(e, "failures", [])}
+    return {**case, "passed": matches(expected, result["rows"]), "failures": result["failures"],
             "model_sql": result["sql"], "expected": expected[:10], "actual": result["rows"][:10]}
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--holdout", action="store_true")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    cases = load_cases()[:args.limit]
+    questions = "holdout" if args.holdout else "questions"
+    cases = load_cases(questions)[:args.limit]
 
     if args.check:
         with connect() as conn:
@@ -109,7 +112,7 @@ def main() -> None:
     out.mkdir(exist_ok=True)
     name = re.sub(r"\W+", "-", getattr(model, "model", None) or getattr(model, "model_name", "model"))
     path = out / f"{datetime.now():%Y%m%d-%H%M%S}-{name}.json"
-    path.write_text(json.dumps({"model": os.environ.get("MODEL"), "reasoning_effort": os.environ.get("REASONING_EFFORT"), "passed": passed, "total": len(results), "results": results}, indent=2, default=str), encoding="utf-8")
+    path.write_text(json.dumps({"questions": questions, "model": os.environ.get("MODEL"), "reasoning_effort": os.environ.get("REASONING_EFFORT"), "passed": passed, "total": len(results), "results": results}, indent=2, default=str), encoding="utf-8")
     print(f"Details: {path}")
     if any("error" in r for r in results):
         sys.exit(1)
