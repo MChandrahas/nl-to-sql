@@ -4,7 +4,7 @@ Ask a sales database a question in plain English. The agent writes the SQL, chec
 
 **Stack:** Python, LangChain, FastAPI, PostgreSQL, React (Recharts)
 
-It scores **42 out of 50** on its test questions with a free 9B model running on a laptop.
+With a free 9B model running on a laptop, it got **45 and 49 out of 50** test questions right in two runs, and **20 and 19 out of 20** on a separate set the prompt was never tuned on.
 
 ![The agent answering which five products made the most profit](docs/bar.png)
 
@@ -89,28 +89,45 @@ cd frontend && npm test
 
 ```bash
 python -m evals.run              # calls the model 50 or more times, which costs money
+python -m evals.run --holdout    # the 20 questions the prompt is never tuned on
 python -m evals.run --check      # prints the known answers without using a model
 ```
 
 A question passes when the agent's rows match the known answer. Row order, column names, column order and extra columns are ignored. Each run saves its SQL and results in `evals/results/`, so runs can be compared after a change.
 
-| Model | Correct | Time for all 50 |
-|---|---|---|
-| Qwen3.5-9B (Q4), thinking on | **42 / 50** | 34 min |
-| Qwen3.5-9B (Q4), thinking off | 36 / 50 | 8 min |
+### Score history
 
-Each row is a single run in LM Studio on a laptop (Intel Core Ultra 9 386H, integrated graphics). A repeat run can differ by a few questions. The prompt was not tuned after seeing these results.
+All 50 questions were rerun after each prompt change. The model is Qwen3.5-9B (Q4) with thinking on.
 
-What went wrong in the 42/50 run:
+| Date | Version | 50 questions | 20 held-out questions |
+|---|---|---|---|
+| Dec 23 | First prompt | 42 | – |
+| Dec 24 | First prompt, run again | 45 | 14, 17 |
+| Dec 24 | Stricter rule about cancelled orders (**undone**) | 36 | – |
+| Dec 24 | Narrower rule about cancelled orders, quarters as dates | 44 | – |
+| Dec 24 | + counting rules | 48 | – |
+| Dec 24 | + date and percentage rules (**current**) | 49, 45 | 20, 19 |
 
-- **Rules in the prompt ignored (2):** cancelled orders were counted in revenue, and quarters came back as two columns instead of a date.
-- **Wrong SQL logic (4):** dividing by order items instead of orders, a missing `DISTINCT`, Sunday mislabelled, and one row per order instead of a count.
-- **No working query after three attempts (2):** a window function over grouped data, and subtracting dates.
+Two numbers are two runs of the same version.
+
+- **The rerun caught a bad change.** The first rule about cancelled orders fixed 1 question and broke 10, mostly because the model began leaving them out of plain order counts too.
+- **Scores move by 3 or 4 between identical runs,** so small differences in the 50 column prove little. The held-out set is the clearer sign: 31 of 40 answers were right before the changes and 39 of 40 after.
+- LM Studio updated its engine between the two days, so the Dec 23 run is not strictly comparable with the rest.
+
+The runs used LM Studio on a laptop (Intel Core Ultra 9 386H, integrated graphics) and took 11 to 16 minutes each on Dec 24. With thinking off, the first prompt got 36 of 50.
+
+### What still goes wrong
+
+The current version missed 6 answers across its two runs of the 50 questions, a different set each time:
+
+- **Business rules (3):** profit margin worked out from sales instead of list price, cancelled orders left out of an order count, and a return rate that included orders not yet completed.
+- **Wrong SQL logic (2):** results sorted by month instead of by count, and a date range that covered both years.
+- **No working query after three attempts (1):** a running total over grouped data.
 
 ## Limitations
 
 - There is no login or rate limiting, so run it locally. Every question costs model tokens.
 - Each question stands alone. Follow-ups such as "and for 2024?" don't work.
 - The guard and prompt are written for this one schema. Another database needs its own table list, definitions and examples.
-- The evaluation questions were written alongside the prompt, so they show whether changes help or hurt, not how well the agent handles questions from real users.
+- The prompt was tuned on the 50 questions, and the held-out 20 were written by the same author after seeing which of the 50 failed. Questions from real users will be harder.
 - Charts show one series. Results such as revenue by month and channel appear only as a table.
