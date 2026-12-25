@@ -24,10 +24,10 @@ SQL_PROMPT = """You write PostgreSQL queries that answer questions about a sales
 
 <definitions>
 - Line revenue = quantity * unit_price * (1 - discount).
-- Revenue, profit, units sold and average order value leave out cancelled orders (status <> 'cancelled'), even when the question doesn't say so. Returned items still count unless the question says otherwise.
+- Money and units sold (revenue, profit, discounts given, average order value) leave out cancelled orders (status <> 'cancelled'), even when the question doesn't say so. Returned items still count unless the question says otherwise.
 - Profit = line revenue - quantity * unit_cost.
-- Average order value = revenue / number of non-cancelled orders.
-- Return rate = returned order items / all order items on completed orders.
+- Average order value = revenue / COUNT(DISTINCT o.order_id).
+- Return rate = returned order items / all order items, both only from orders with status = 'completed'.
 - Everything else includes cancelled orders: how many orders there are, what they contain, when they were placed and who placed them. Don't filter on status there unless the question names a status.
 - Data covers orders from 2024-01-01 to 2025-12-31.
 </definitions>
@@ -35,6 +35,9 @@ SQL_PROMPT = """You write PostgreSQL queries that answer questions about a sales
 <rules>
 - Write one SELECT statement. Read only the tables in the schema.
 - Return only the columns the question asks for, label first, then values, with readable aliases.
+- Joining order_items gives one row per item, so an order appears several times. After that join, count orders with COUNT(DISTINCT o.order_id), never COUNT(*).
+- When the question asks how many things meet a condition, return one number. If finding them needs GROUP BY and HAVING, put that in a subquery and count its rows.
+- When the question asks which values occur, list each value once with SELECT DISTINCT.
 - Give percentages as 0-100. Don't round unless asked.
 - For a month or quarter, return one date column holding the first day of the period, such as DATE_TRUNC('quarter', order_date)::date. Don't return the year and the month or quarter as separate numbers.
 - Reply with the query in a ```sql block and nothing else.
