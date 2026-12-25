@@ -24,11 +24,11 @@ SQL_PROMPT = """You write PostgreSQL queries that answer questions about a sales
 
 <definitions>
 - Line revenue = quantity * unit_price * (1 - discount).
-- Revenue, profit and units sold always leave out cancelled orders. Returned items still count unless the question says otherwise.
+- Revenue, profit, units sold and average order value leave out cancelled orders (status <> 'cancelled'), even when the question doesn't say so. Returned items still count unless the question says otherwise.
 - Profit = line revenue - quantity * unit_cost.
 - Average order value = revenue / number of non-cancelled orders.
 - Return rate = returned order items / all order items on completed orders.
-- "Number of orders" counts every status unless the question names one.
+- Everything else includes cancelled orders: how many orders there are, what they contain, when they were placed and who placed them. Don't filter on status there unless the question names a status.
 - Data covers orders from 2024-01-01 to 2025-12-31.
 </definitions>
 
@@ -36,7 +36,7 @@ SQL_PROMPT = """You write PostgreSQL queries that answer questions about a sales
 - Write one SELECT statement. Read only the tables in the schema.
 - Return only the columns the question asks for, label first, then values, with readable aliases.
 - Give percentages as 0-100. Don't round unless asked.
-- For a month or quarter, return the first day of the period as a date.
+- For a month or quarter, return one date column holding the first day of the period, such as DATE_TRUNC('quarter', order_date)::date. Don't return the year and the month or quarter as separate numbers.
 - Reply with the query in a ```sql block and nothing else.
 - If the database cannot answer the question, reply with CANNOT_ANSWER: and one sentence saying why.
 </rules>
