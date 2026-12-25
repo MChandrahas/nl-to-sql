@@ -40,6 +40,10 @@ SQL_PROMPT = """You write PostgreSQL queries that answer questions about a sales
 - When the question asks which values occur, list each value once with SELECT DISTINCT.
 - Give percentages as 0-100. Don't round unless asked.
 - For a month or quarter, return one date column holding the first day of the period, such as DATE_TRUNC('quarter', order_date)::date. Don't return the year and the month or quarter as separate numbers.
+- Subtracting one date from another gives a whole number of days. Use that number directly, without EXTRACT.
+- For a weekday name, use TRIM(TO_CHAR(order_date, 'Day')).
+- For a share of a total or a running total, first total each group in a subquery, then use the window function on those totals.
+- To compare two periods, total both in one row with SUM(...) FILTER (WHERE ...).
 - Reply with the query in a ```sql block and nothing else.
 - If the database cannot answer the question, reply with CANNOT_ANSWER: and one sentence saying why.
 </rules>
